@@ -1,10 +1,13 @@
-/* BARRY · TEST – Service Worker (Offline-Cache)
+/* BARRY – Service Worker (Offline-Cache)
    Speichert nur App-Dateien (HTML, Manifest, Icons). Nutzerdaten liegen im
    Browserspeicher (localStorage/IndexedDB) und werden hier NIE angefasst.
-   Alle Apps unter mwhog-hue.github.io teilen sich den Cache-Speicher: deshalb
-   werden ausschließlich Caches mit dem eigenen Präfix aufgeräumt. */
+   Alle Apps unter mwhog-hue.github.io teilen sich den Cache-Speicher. Deshalb:
+   - eigene Caches tragen das Präfix 'Barry-' und nur diese werden aufgeräumt;
+   - zusätzlich werden ALTE Caches entfernt, die Dateien GENAU DIESER Adresse enthalten
+     (z. B. eine frühere BARRY-Version, die hier vorher lag) – Caches anderer Apps bleiben;
+   - Antworten kommen nur aus dem eigenen Cache, nie aus fremden. */
 const CACHE_PREFIX = 'Barry-';
-const CACHE_VERSION = CACHE_PREFIX + '3.21';   // bei jeder Veröffentlichung hochzählen
+const CACHE_VERSION = CACHE_PREFIX + '3.21.1';   // bei jeder Veröffentlichung hochzählen
 const APP_DATEIEN = [
   './',
   './index.html',
@@ -26,14 +29,23 @@ self.addEventListener('install', event => {
   );
 });
 
+/* Gehört ein fremder Cache zu dieser Adresse? (alle Einträge liegen unter dem eigenen Bereich) */
+async function gehoertZuDieserAdresse(name){
+  try{
+    const c = await caches.open(name); const eintraege = await c.keys();
+    return eintraege.length > 0 && eintraege.every(r => r.url.startsWith(self.registration.scope));
+  }catch(e){ return false; }
+}
+
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(namen => Promise.all(namen
-        .filter(n => n.startsWith(CACHE_PREFIX) && n !== CACHE_VERSION)
-        .map(n => caches.delete(n))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const namen = await caches.keys();
+    for(const n of namen){
+      if(n === CACHE_VERSION) continue;
+      if(await gehoertZuDieserAdresse(n)) await caches.delete(n); // nur Caches dieser Adresse – andere BARRY-Installationen bleiben
+    }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', event => {
@@ -41,22 +53,23 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || !req.url.startsWith(self.registration.scope)) return;
+  const eigenerCache = () => caches.open(CACHE_VERSION);
 
-  // Seite selbst: zuerst Netz (damit neue Versionen ankommen), offline aus dem Cache.
+  // Seite selbst: zuerst Netz (damit neue Versionen ankommen), offline aus dem eigenen Cache.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then(antwort => {
-        if (antwort.ok) { const kopie = antwort.clone(); caches.open(CACHE_VERSION).then(c => c.put('./index.html', kopie)); }
+        if (antwort.ok) { const kopie = antwort.clone(); eigenerCache().then(c => c.put('./index.html', kopie)); }
         return antwort;
-      }).catch(() => caches.match('./index.html', { ignoreSearch: true }).then(r => r || caches.match('./')))
+      }).catch(() => eigenerCache().then(c => c.match('./index.html', { ignoreSearch: true }).then(r => r || c.match('./'))))
     );
     return;
   }
 
-  // Icons, Manifest usw.: zuerst Cache, sonst Netz (und dann nachlegen).
+  // Icons, Manifest usw.: zuerst eigener Cache, sonst Netz (und dann nachlegen).
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(treffer => treffer || fetch(req).then(antwort => {
-      if (antwort.ok && antwort.type === 'basic') { const kopie = antwort.clone(); caches.open(CACHE_VERSION).then(c => c.put(req, kopie)); }
+    eigenerCache().then(c => c.match(req, { ignoreSearch: true })).then(treffer => treffer || fetch(req).then(antwort => {
+      if (antwort.ok && antwort.type === 'basic') { const kopie = antwort.clone(); eigenerCache().then(c => c.put(req, kopie)); }
       return antwort;
     }))
   );
