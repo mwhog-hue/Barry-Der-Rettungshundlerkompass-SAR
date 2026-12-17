@@ -7,7 +7,7 @@
      (z. B. eine frühere BARRY-Version, die hier vorher lag) – Caches anderer Apps bleiben;
    - Antworten kommen nur aus dem eigenen Cache, nie aus fremden. */
 const CACHE_PREFIX = 'Barry-';
-const CACHE_VERSION = CACHE_PREFIX + '3.29';   // bei jeder Veröffentlichung hochzählen
+const CACHE_VERSION = CACHE_PREFIX + '3.33';   // bei jeder Veröffentlichung hochzählen
 const APP_DATEIEN = [
   './',
   './index.html',
@@ -54,6 +54,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || !req.url.startsWith(self.registration.scope)) return;
   const eigenerCache = () => caches.open(CACHE_VERSION);
+  // 3.33: Versionsprüfung „Inhalt dieses Geräts“ geht immer ins Netz (nicht aus dem Cache)
+  if (url.searchParams.has('barry-stand')) return;
 
   // Seite selbst: zuerst Netz (damit neue Versionen ankommen), offline aus dem eigenen Cache.
   if (req.mode === 'navigate') {
