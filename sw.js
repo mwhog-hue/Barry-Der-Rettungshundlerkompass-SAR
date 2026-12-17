@@ -7,7 +7,7 @@
      (z. B. eine frühere BARRY-Version, die hier vorher lag) – Caches anderer Apps bleiben;
    - Antworten kommen nur aus dem eigenen Cache, nie aus fremden. */
 const CACHE_PREFIX = 'Barry-';
-const CACHE_VERSION = CACHE_PREFIX + '3.42';   // bei jeder Veröffentlichung hochzählen
+const CACHE_VERSION = CACHE_PREFIX + '3.43';   // bei jeder Veröffentlichung hochzählen
 const APP_DATEIEN = [
   './',
   './index.html',
